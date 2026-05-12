@@ -23,7 +23,9 @@ class AnalyzeMatchRequest(BaseModel):
 
 class AnalyzeMatchResponse(BaseModel):
     analysis_id: str
-    status: Literal["complete"]
+    status: Literal["complete", "failed"]
+    error_message: str | None = None
+    report: dict[str, Any] | None = None
 
 
 class AnalyzeTbaMatchRequest(BaseModel):
@@ -33,8 +35,10 @@ class AnalyzeTbaMatchRequest(BaseModel):
 
 class AnalyzeTbaMatchResponse(BaseModel):
     analysis_id: str
-    status: Literal["complete"]
+    status: Literal["complete", "failed"]
     tba_match_key: str
+    error_message: str | None = None
+    report: dict[str, Any] | None = None
 
 
 class JobRecord(BaseModel):

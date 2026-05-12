@@ -5,7 +5,7 @@ from pathlib import Path
 
 import cv2
 
-from ..config import get_settings
+from ..config import BASE_DIR, get_settings
 
 
 def download_youtube_video(analysis_id: str, youtube_url: str) -> Path:
@@ -34,7 +34,7 @@ def download_youtube_video(analysis_id: str, youtube_url: str) -> Path:
     return video_candidates[0]
 
 
-def extract_frames_at_1fps(analysis_id: str, video_path: Path) -> int:
+def extract_frames_at_1fps(analysis_id: str, video_path: Path) -> list[dict[str, int | str]]:
     settings = get_settings()
     frames_dir = settings.frames_dir / analysis_id
     frames_dir.mkdir(parents=True, exist_ok=True)
@@ -50,7 +50,7 @@ def extract_frames_at_1fps(analysis_id: str, video_path: Path) -> int:
 
     frame_interval = max(int(round(source_fps)), 1)
     frame_index = 0
-    frames_extracted = 0
+    sampled_frames: list[dict[str, int | str]] = []
 
     while True:
         ok, frame = capture.read()
@@ -58,14 +58,20 @@ def extract_frames_at_1fps(analysis_id: str, video_path: Path) -> int:
             break
 
         if frame_index % frame_interval == 0:
-            output_path = frames_dir / f"frame_{frames_extracted:05d}.jpg"
+            sample_timestamp = int(round(frame_index / source_fps))
+            output_path = frames_dir / f"frame_{len(sampled_frames):05d}.jpg"
             write_ok = cv2.imwrite(str(output_path), frame)
             if not write_ok:
                 capture.release()
                 raise RuntimeError(f"Frame extraction failed: could not write {output_path.name}")
-            frames_extracted += 1
+            sampled_frames.append(
+                {
+                    "timestamp": sample_timestamp,
+                    "evidence_frame": str(output_path.relative_to(BASE_DIR)).replace("\\", "/"),
+                }
+            )
 
         frame_index += 1
 
     capture.release()
-    return frames_extracted
+    return sampled_frames

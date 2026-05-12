@@ -3,7 +3,7 @@ from __future__ import annotations
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
-from .config import ensure_data_directories, get_settings
+from .config import BASE_DIR, ensure_data_directories, get_settings
 from .models import (
     AnalysisStatusResponse,
     AnalyzeMatchRequest,
@@ -16,7 +16,7 @@ from .models import (
 )
 from .services.analysis_service import run_analysis
 from .services.tba_service import build_match_metadata_from_tba
-from .storage import list_reports, load_job, load_report
+from .storage import get_job_path, get_report_path, list_reports, load_job, load_report
 
 
 settings = get_settings()
@@ -56,10 +56,60 @@ def debug_routes() -> list[RouteInfo]:
     return route_items
 
 
+@app.get("/debug/report/{analysis_id}")
+def debug_report(analysis_id: str) -> dict:
+    job_path = get_job_path(analysis_id)
+    report_path = get_report_path(analysis_id)
+    job = load_job(analysis_id)
+    report = load_report(analysis_id)
+
+    return {
+        "analysis_id": analysis_id,
+        "job_exists": job is not None,
+        "report_exists": report is not None,
+        "job_path": str(job_path.relative_to(BASE_DIR)),
+        "report_path": str(report_path.relative_to(BASE_DIR)),
+        "job": job.model_dump(mode="json") if job is not None else None,
+        "report": report,
+    }
+
+
+@app.get("/debug/report-summary/{analysis_id}")
+def debug_report_summary(analysis_id: str) -> dict:
+    report = load_report(analysis_id)
+    if report is None:
+        return {
+            "analysis_id": analysis_id,
+            "report_exists": False,
+            "team_summaries_count": 0,
+            "timeline_events_count": 0,
+            "frames_extracted": None,
+            "first_team_summary": None,
+            "first_timeline_event": None,
+        }
+
+    team_summaries = report.get("team_summaries") or []
+    timeline_events = report.get("timeline_events") or []
+    return {
+        "analysis_id": analysis_id,
+        "report_exists": True,
+        "team_summaries_count": len(team_summaries),
+        "timeline_events_count": len(timeline_events),
+        "frames_extracted": report.get("frames_extracted"),
+        "first_team_summary": team_summaries[0] if team_summaries else None,
+        "first_timeline_event": timeline_events[0] if timeline_events else None,
+    }
+
+
 @app.post("/analyze-match", response_model=AnalyzeMatchResponse)
 def analyze_match(payload: AnalyzeMatchRequest) -> AnalyzeMatchResponse:
     job = run_analysis(payload)
-    return AnalyzeMatchResponse(analysis_id=job.analysis_id, status="complete")
+    return AnalyzeMatchResponse(
+        analysis_id=job.analysis_id,
+        status=job.status,
+        error_message=job.error_message,
+        report=job.report,
+    )
 
 
 @app.post("/analyze-tba-match", response_model=AnalyzeTbaMatchResponse)
@@ -91,8 +141,10 @@ def analyze_tba_match(payload: AnalyzeTbaMatchRequest) -> AnalyzeTbaMatchRespons
     job = run_analysis(analysis_request, tba_match_key=payload.tba_match_key)
     return AnalyzeTbaMatchResponse(
         analysis_id=job.analysis_id,
-        status="complete",
+        status=job.status,
         tba_match_key=payload.tba_match_key,
+        error_message=job.error_message,
+        report=job.report,
     )
 
 

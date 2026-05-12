@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
 from .config import get_settings
 from .models import JobRecord
+
+
+logger = logging.getLogger(__name__)
 
 
 def _write_json(path: Path, payload: dict[str, Any]) -> None:
@@ -38,6 +42,13 @@ def load_job(analysis_id: str) -> JobRecord | None:
 
 def save_report(analysis_id: str, report: dict[str, Any]) -> None:
     _write_json(get_report_path(analysis_id), report)
+    logger.info(
+        "Saved report for analysis_id=%s with frames_extracted=%s team_summaries=%s timeline_events=%s",
+        analysis_id,
+        report.get("frames_extracted"),
+        len(report.get("team_summaries", [])),
+        len(report.get("timeline_events", [])),
+    )
 
 
 def load_report(analysis_id: str) -> dict[str, Any] | None:
